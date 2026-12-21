@@ -253,6 +253,7 @@ module.exports = async (req, res) => {
       eventName,
       eventType = "",
       partnerLogo = "",
+      bookingId = "",
       qrs,
     } = req.body || {};
 
@@ -273,6 +274,20 @@ module.exports = async (req, res) => {
         success: false,
         message:
           "A valid email, customer name, event name, and QR codes are required.",
+      });
+    }
+
+    // Validate Booking ID for every QR
+    const hasMissingBookingId = qrs.some((qr) => {
+      if (!qr || typeof qr !== "object") return false;
+
+      return !String(qr.bookingId || bookingId || "").trim();
+    });
+
+    if (hasMissingBookingId) {
+      return res.status(400).json({
+        success: false,
+        message: "Booking ID is required for all QR codes.",
       });
     }
 
@@ -407,11 +422,16 @@ module.exports = async (req, res) => {
     // QR TICKETS
     // ==================================================
 
-    const ticketsHtml = validQrs
       .map((qr, index) => {
         const qrId = String(qr.id).trim();
 
-        const qrLink = `${BASE_URL}/qrcode/${encodeURIComponent(qrId)}`;
+        const currentBookingId = String(
+          qr.bookingId || bookingId || ""
+        ).trim();
+
+        const qrLink = `${BASE_URL}/qrcode/${encodeURIComponent(
+          currentBookingId
+        )}/${encodeURIComponent(qrId)}`;
 
         const ticketType = escapeHtml(
           getTicketType(qr, category, content.ticketLabel),
