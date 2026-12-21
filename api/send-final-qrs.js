@@ -421,16 +421,14 @@ module.exports = async (req, res) => {
     // ==================================================
     // QR TICKETS
     // ==================================================
-
+    const ticketsHtml = validQrs
       .map((qr, index) => {
         const qrId = String(qr.id).trim();
 
-        const currentBookingId = String(
-          qr.bookingId || bookingId || ""
-        ).trim();
+        const currentBookingId = String(qr.bookingId || bookingId || "").trim();
 
         const qrLink = `${BASE_URL}/qrcode/${encodeURIComponent(
-          currentBookingId
+          currentBookingId,
         )}/${encodeURIComponent(qrId)}`;
 
         const ticketType = escapeHtml(
