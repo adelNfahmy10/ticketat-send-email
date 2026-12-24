@@ -4,7 +4,7 @@ const TICKETAT_LOGO =
   "https://res.cloudinary.com/ticketat/image/upload/v1782899628/logo-1_tkuiis.png";
 
 const escapeHtml = (value = "") =>
-  String(value).replace(/[&<>"']/g, (char) => {
+  String(value ?? "").replace(/[&<>"']/g, (char) => {
     const entities = {
       "&": "&amp;",
       "<": "&lt;",
@@ -15,6 +15,11 @@ const escapeHtml = (value = "") =>
 
     return entities[char];
   });
+
+const normalize = (value = "") =>
+  String(value ?? "")
+    .trim()
+    .toLowerCase();
 
 const isValidImageUrl = (value) => {
   if (typeof value !== "string" || !value.trim()) {
@@ -46,8 +51,22 @@ module.exports = async (req, res) => {
   }
 
   try {
-    const { to, userName, eventName, partnerLogo = "" } = req.body || {};
+    const {
+      to,
+      userName,
+      eventName,
+      eventType = "",
+      partnerLogo = "",
+      packageName = "",
+      packageDescription = "",
+      packageDesc = "",
+      department = "",
+      hoodieSize = "",
+      includesTicket,
+      includesHoodie,
+    } = req.body || {};
 
+    // VALIDATION
     if (
       typeof to !== "string" ||
       !to.trim() ||
@@ -62,6 +81,7 @@ module.exports = async (req, res) => {
       });
     }
 
+    // BASIC INFORMATION
     const safeName = escapeHtml(userName.trim());
     const safeEventName = escapeHtml(eventName.trim());
 
@@ -69,6 +89,189 @@ module.exports = async (req, res) => {
       ? partnerLogo.trim()
       : "";
 
+    const safeEventType = normalize(eventType);
+
+    const safePackageName = escapeHtml(packageName);
+
+    const rawPackageDescription = packageDescription || packageDesc || "";
+
+    const safePackageDescription = escapeHtml(rawPackageDescription);
+
+    const safeDepartment = escapeHtml(department);
+    const safeHoodieSize = escapeHtml(hoodieSize);
+
+    // EVENT TYPE LABEL
+    const eventTypeLabel =
+      {
+        funday: "Funday",
+        graduations: "Graduations",
+        tour: "Tour",
+        "other event": "Other Event",
+      }[safeEventType] || "Event";
+
+    // FUNDAY PACKAGE DETAILS
+    const fundayPackageDetails = {
+      "full package": {
+        title: "Full Package",
+        description: "Includes event admission and hoodie.",
+        includesTicket: true,
+        includesHoodie: true,
+      },
+
+      "ticket without hoddie": {
+        title: "Ticket Without Hoddie",
+        description: "Includes event admission without a hoodie.",
+        includesTicket: true,
+        includesHoodie: false,
+      },
+
+      "hoodie only": {
+        title: "Hoodie Only",
+        description: "Includes a hoodie only. Event admission is not included.",
+        includesTicket: false,
+        includesHoodie: true,
+      },
+    };
+
+    const fundayDetails =
+      safeEventType === "funday"
+        ? fundayPackageDetails[normalize(packageName)] || null
+        : null;
+
+    // DISPLAY PACKAGE INFORMATION
+    const displayPackageName = fundayDetails?.title || safePackageName;
+
+    const displayPackageDescription =
+      fundayDetails?.description || safePackageDescription;
+
+    // PACKAGE CONTENTS
+    const displayIncludesTicket =
+      typeof includesTicket === "boolean"
+        ? includesTicket
+        : fundayDetails?.includesTicket;
+
+    const displayIncludesHoodie =
+      typeof includesHoodie === "boolean"
+        ? includesHoodie
+        : fundayDetails?.includesHoodie;
+
+    // FUNDAY PACKAGE CONTENTS SECTION
+    const fundayIncludesSection =
+      safeEventType === "funday" && fundayDetails
+        ? `
+          <div style="
+            margin-top: 18px;
+            padding-top: 15px;
+            border-top: 1px solid #e8edf4;
+          ">
+
+            ${
+              displayIncludesTicket
+                ? `
+                  <p class="email-text" style="
+                    margin: 0 0 10px;
+                    color: #15803d;
+                  ">
+                    &#10003; Event Admission Included
+                  </p>
+                `
+                : `
+                  <p class="email-text" style="
+                    margin: 0 0 10px;
+                    color: #dc2626;
+                  ">
+                    &#10007; Event Admission Not Included
+                  </p>
+                `
+            }
+
+            ${
+              displayIncludesHoodie
+                ? `
+                  <p class="email-text" style="
+                    margin: 0 0 10px;
+                    color: #15803d;
+                  ">
+                    &#10003; Hoodie Included
+                  </p>
+                `
+                : `
+                  <p class="email-text" style="
+                    margin: 0 0 10px;
+                    color: #dc2626;
+                  ">
+                    &#10007; Hoodie Not Included
+                  </p>
+                `
+            }
+
+            ${
+              displayIncludesHoodie && safeHoodieSize
+                ? `
+                  <p class="email-text" style="margin: 0;">
+                    Hoodie Size:
+                    <strong>${safeHoodieSize}</strong>
+                  </p>
+                `
+                : ""
+            }
+
+          </div>
+        `
+        : "";
+
+    // PACKAGE SECTION
+    const packageSection = displayPackageName
+      ? `
+        <div class="event-card">
+
+          <p class="event-label">
+            ${
+              safeEventType === "funday"
+                ? "Selected Package"
+                : "Booking Details"
+            }
+          </p>
+
+          <h2 class="event-name">
+            ${displayPackageName}
+          </h2>
+
+          ${
+            displayPackageDescription
+              ? `
+                <p class="email-text" style="margin: 10px 0 0;">
+                  ${displayPackageDescription}
+                </p>
+              `
+              : ""
+          }
+
+          ${fundayIncludesSection}
+
+        </div>
+      `
+      : "";
+
+    // GRADUATION DEPARTMENT SECTION
+    const departmentSection =
+      safeEventType === "graduations" && safeDepartment
+        ? `
+          <div class="event-card">
+
+            <p class="event-label">
+              Department
+            </p>
+
+            <h2 class="event-name">
+              ${safeDepartment}
+            </h2>
+
+          </div>
+        `
+        : "";
+
+    // EMAIL TRANSPORT
     const transport = nodemailer.createTransport({
       host: "smtp-relay.brevo.com",
       port: 587,
@@ -79,9 +282,11 @@ module.exports = async (req, res) => {
       },
     });
 
+    // EMAIL SUBJECT
     const subject =
       "Ticketat | Partial Payment Received - تم استلام الدفعة الجزئية";
 
+    // EMAIL HTML
     const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -494,7 +699,7 @@ module.exports = async (req, res) => {
         </span>
 
         <h1 class="email-title">
-          Your Partial Payment Is Confirmed!
+          Your Partial Payment Has Been Received!
         </h1>
 
         <p class="email-text">
@@ -502,9 +707,15 @@ module.exports = async (req, res) => {
         </p>
 
         <p class="email-text">
-          We've successfully recorded your partial payment for
-          <strong>${safeEventName}</strong>.
-          Your booking is progressing, and we're happy to have you with us!
+          We've successfully received a partial payment for your
+          <strong>${safeEventName}</strong> booking.
+        </p>
+
+        <p class="email-text">
+          Your payment has been recorded, but please note that
+          <strong>your booking is not considered fully paid yet.</strong>
+          Any remaining balance must be completed according to the
+          payment arrangements with the event organizer.
         </p>
 
         <!-- EVENT DETAILS -->
@@ -516,18 +727,26 @@ module.exports = async (req, res) => {
           <h2 class="event-name">
             ${safeEventName}
           </h2>
+
+          <p class="email-text" style="margin: 10px 0 0;">
+            Event Type: <strong>${escapeHtml(eventTypeLabel)}</strong>
+          </p>
         </div>
+
+        <!-- DYNAMIC BOOKING DETAILS -->
+        ${packageSection}
+        ${departmentSection}
 
         <!-- PAYMENT STATUS -->
         <div class="payment-notice">
           <h3 class="payment-notice-title">
-            Payment Update
+            Partial Payment Status
           </h3>
 
           <p class="payment-notice-text">
-            Your partial payment has been recorded successfully.
-            Please keep your booking details and payment confirmation
-            for your records.
+            We have received and recorded your partial payment successfully.
+            Your remaining balance, if applicable, must be settled before
+            your booking can be considered fully paid.
           </p>
         </div>
 
@@ -538,18 +757,18 @@ module.exports = async (req, res) => {
         <ul class="next-steps">
           <li>
             <span class="step-number">1</span>
-            Your partial payment is now recorded in our system.
+            Your partial payment has been successfully recorded.
           </li>
 
           <li>
             <span class="step-number">2</span>
-            If there is a remaining balance, please coordinate with
-            the event organizer to complete your payment.
+            Please complete any remaining balance according to the
+            payment instructions provided by the event organizer.
           </li>
 
           <li>
             <span class="step-number">3</span>
-            Keep this email for your reference.
+            Keep this email as proof of your partial payment.
           </li>
         </ul>
 
@@ -594,6 +813,7 @@ module.exports = async (req, res) => {
 </body>
 </html>`;
 
+    // SEND EMAIL
     const info = await transport.sendMail({
       from: '"Ticketat.eg" <anfahmy92@gmail.com>',
       to: to.trim(),
