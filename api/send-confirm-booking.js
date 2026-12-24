@@ -16,6 +16,8 @@ const escapeHtml = (value = "") =>
     return entities[char];
   });
 
+const normalize = (value = "") => String(value).trim().toLowerCase();
+
 const isValidImageUrl = (value) => {
   if (typeof value !== "string" || !value.trim()) {
     return false;
@@ -28,6 +30,50 @@ const isValidImageUrl = (value) => {
   } catch {
     return false;
   }
+};
+
+const getEventTypeLabel = (eventType = "") => {
+  const type = normalize(eventType);
+
+  const labels = {
+    funday: "Funday",
+    graduations: "Graduations",
+    tour: "Tour",
+  };
+
+  return labels[type] || eventType || "Event";
+};
+
+const getFundayPackageDetails = (packageName = "") => {
+  const name = normalize(packageName);
+
+  const packages = {
+    "full package": {
+      name: "Full Package",
+      description: "Includes event admission and hoodie.",
+      descriptionAr: "يشمل دخول الفعالية والهودي.",
+      includesTicket: true,
+      includesHoodie: true,
+    },
+
+    "ticket without hoddie": {
+      name: "Ticket Without Hoddie",
+      description: "Includes event admission without a hoodie.",
+      descriptionAr: "يشمل دخول الفعالية بدون هودي.",
+      includesTicket: true,
+      includesHoodie: false,
+    },
+
+    "hoodie only": {
+      name: "Hoodie Only",
+      description: "Includes a hoodie only. Event admission is not included.",
+      descriptionAr: "يشمل الهودي فقط ولا يشمل دخول الفعالية.",
+      includesTicket: false,
+      includesHoodie: true,
+    },
+  };
+
+  return packages[name] || null;
 };
 
 module.exports = async (req, res) => {
@@ -48,8 +94,22 @@ module.exports = async (req, res) => {
   }
 
   try {
-    const { to, userName, eventName, partnerLogo } = req.body || {};
+    const {
+      to,
+      userName,
+      eventName,
+      eventType,
+      partnerLogo,
+      department,
+      packageName,
+      packageDesc,
+      packageDescription,
+      hoodieSize,
+      includesTicket,
+      includesHoodie,
+    } = req.body || {};
 
+    // VALIDATION
     if (
       typeof to !== "string" ||
       !to.trim() ||
@@ -64,6 +124,7 @@ module.exports = async (req, res) => {
       });
     }
 
+    // SAFE VALUES
     const safeName = escapeHtml(userName.trim());
     const safeEventName = escapeHtml(eventName.trim());
 
@@ -71,12 +132,376 @@ module.exports = async (req, res) => {
       ? escapeHtml(partnerLogo.trim())
       : "";
 
+    const safeEventType = escapeHtml(getEventTypeLabel(eventType));
+
+    const safeDepartment = escapeHtml(String(department || "").trim());
+
+    const safePackageName = escapeHtml(String(packageName || "").trim());
+
+    const safePackageDescription = escapeHtml(
+      String(packageDesc || packageDescription || "").trim(),
+    );
+
+    const safeHoodieSize = escapeHtml(String(hoodieSize || "").trim());
+
     const accentColor = "#168b63";
     const currentYear = new Date().getFullYear();
+
+    // EVENT CONDITIONS
+    const normalizedEventType = normalize(eventType);
+    const isFunday = normalizedEventType === "funday";
+    const isGraduation = normalizedEventType === "graduations";
+
+    // PACKAGE DETAILS
+    const fundayDetails = isFunday
+      ? getFundayPackageDetails(packageName)
+      : null;
+
+    const finalIncludesTicket =
+      typeof includesTicket === "boolean"
+        ? includesTicket
+        : fundayDetails?.includesTicket;
+
+    const finalIncludesHoodie =
+      typeof includesHoodie === "boolean"
+        ? includesHoodie
+        : fundayDetails?.includesHoodie;
+
+    // FUNDAY PACKAGE CONTENTS
+    const fundayContents = isFunday
+      ? `
+        <div style="
+          margin-top:18px;
+          padding-top:16px;
+          border-top:1px solid #e5eaf3;
+        ">
+          <p style="
+            margin:0 0 12px;
+            color:#263448;
+            font-size:13px;
+            font-weight:700;
+          ">
+            Package Includes
+          </p>
+
+          ${
+            typeof finalIncludesTicket === "boolean"
+              ? `
+                <div style="
+                  margin-bottom:9px;
+                  color:#566276;
+                  font-size:13px;
+                  line-height:1.8;
+                ">
+                  <span style="
+                    color:${finalIncludesTicket ? "#168b63" : "#9aa3b2"};
+                    font-weight:700;
+                  ">
+                    ${finalIncludesTicket ? "&#10003;" : "&#10005;"}
+                  </span>
+                  &nbsp;
+                  Event Admission:
+                  <strong>
+                    ${finalIncludesTicket ? "Included" : "Not Included"}
+                  </strong>
+                </div>
+              `
+              : ""
+          }
+
+          ${
+            typeof finalIncludesHoodie === "boolean"
+              ? `
+                <div style="
+                  margin-bottom:9px;
+                  color:#566276;
+                  font-size:13px;
+                  line-height:1.8;
+                ">
+                  <span style="
+                    color:${finalIncludesHoodie ? "#168b63" : "#9aa3b2"};
+                    font-weight:700;
+                  ">
+                    ${finalIncludesHoodie ? "&#10003;" : "&#10005;"}
+                  </span>
+                  &nbsp;
+                  Hoodie:
+                  <strong>
+                    ${finalIncludesHoodie ? "Included" : "Not Included"}
+                  </strong>
+                </div>
+              `
+              : ""
+          }
+
+          ${
+            safeHoodieSize && finalIncludesHoodie
+              ? `
+                <div style="
+                  margin-top:12px;
+                  padding:12px;
+                  background-color:#ffffff;
+                  border:1px solid #e5eaf3;
+                  border-radius:7px;
+                  color:#566276;
+                  font-size:13px;
+                ">
+                  Hoodie Size:
+                  <strong style="color:#202938;">
+                    ${safeHoodieSize}
+                  </strong>
+                </div>
+              `
+              : ""
+          }
+        </div>
+      `
+      : "";
+
+    const fundayContentsAr = isFunday
+      ? `
+        <div style="
+          margin-top:18px;
+          padding-top:16px;
+          border-top:1px solid #e5eaf3;
+        ">
+          <p style="
+            margin:0 0 12px;
+            color:#263448;
+            font-size:14px;
+            font-weight:700;
+          ">
+            محتويات الباكدج
+          </p>
+
+          ${
+            typeof finalIncludesTicket === "boolean"
+              ? `
+                <p style="
+                  margin:0 0 9px;
+                  color:#566276;
+                  font-size:13px;
+                  line-height:2;
+                ">
+                  <span style="
+                    color:${finalIncludesTicket ? "#168b63" : "#9aa3b2"};
+                    font-weight:700;
+                  ">
+                    ${finalIncludesTicket ? "&#10003;" : "&#10005;"}
+                  </span>
+                  دخول الفعالية:
+                  <strong>
+                    ${finalIncludesTicket ? "يشمل" : "لا يشمل"}
+                  </strong>
+                </p>
+              `
+              : ""
+          }
+
+          ${
+            typeof finalIncludesHoodie === "boolean"
+              ? `
+                <p style="
+                  margin:0 0 9px;
+                  color:#566276;
+                  font-size:13px;
+                  line-height:2;
+                ">
+                  <span style="
+                    color:${finalIncludesHoodie ? "#168b63" : "#9aa3b2"};
+                    font-weight:700;
+                  ">
+                    ${finalIncludesHoodie ? "&#10003;" : "&#10005;"}
+                  </span>
+                  الهودي:
+                  <strong>
+                    ${finalIncludesHoodie ? "يشمل" : "لا يشمل"}
+                  </strong>
+                </p>
+              `
+              : ""
+          }
+
+          ${
+            safeHoodieSize && finalIncludesHoodie
+              ? `
+                <div style="
+                  margin-top:12px;
+                  padding:12px;
+                  background-color:#ffffff;
+                  border:1px solid #e5eaf3;
+                  border-radius:7px;
+                  color:#566276;
+                  font-size:13px;
+                ">
+                  مقاس الهودي:
+                  <strong style="color:#202938;">
+                    ${safeHoodieSize}
+                  </strong>
+                </div>
+              `
+              : ""
+          }
+        </div>
+      `
+      : "";
+
+    // EVENT INFORMATION
+    const eventTypeSection = eventType
+      ? `
+        <div style="
+          margin-top:14px;
+          color:#566276;
+          font-size:13px;
+          line-height:1.8;
+        ">
+          Event Type:
+          <strong style="color:#202938;">
+            ${safeEventType}
+          </strong>
+        </div>
+      `
+      : "";
+
+    const departmentSection =
+      isGraduation && safeDepartment
+        ? `
+          <div style="
+            margin-top:12px;
+            color:#566276;
+            font-size:13px;
+            line-height:1.8;
+          ">
+            Department:
+            <strong style="color:#202938;">
+              ${safeDepartment}
+            </strong>
+          </div>
+        `
+        : "";
+
+    const packageSection = safePackageName
+      ? `
+        <div style="
+          margin-top:16px;
+          padding-top:15px;
+          border-top:1px solid #e5eaf3;
+        ">
+          <p style="
+            margin:0 0 8px;
+            color:#7b8798;
+            font-size:10px;
+            font-weight:700;
+            letter-spacing:0.8px;
+          ">
+            SELECTED PACKAGE
+          </p>
+
+          <p style="
+            margin:0;
+            color:#168b63;
+            font-size:16px;
+            font-weight:700;
+            line-height:1.6;
+          ">
+            ${safePackageName}
+          </p>
+
+          ${
+            safePackageDescription
+              ? `
+                <p style="
+                  margin:7px 0 0;
+                  color:#68758a;
+                  font-size:13px;
+                  line-height:1.8;
+                ">
+                  ${safePackageDescription}
+                </p>
+              `
+              : ""
+          }
+
+          ${fundayContents}
+        </div>
+      `
+      : "";
+
+    const packageSectionAr = safePackageName
+      ? `
+        <div style="
+          margin-top:16px;
+          padding-top:15px;
+          border-top:1px solid #e5eaf3;
+        ">
+          <p style="
+            margin:0 0 8px;
+            color:#7b8798;
+            font-size:11px;
+            font-weight:700;
+          ">
+            الباكدج المختارة
+          </p>
+
+          <p style="
+            margin:0;
+            color:#168b63;
+            font-size:16px;
+            font-weight:700;
+            line-height:1.8;
+          ">
+            ${safePackageName}
+          </p>
+
+          ${
+            safePackageDescription
+              ? `
+                <p style="
+                  margin:7px 0 0;
+                  color:#68758a;
+                  font-size:13px;
+                  line-height:2;
+                ">
+                  ${safePackageDescription}
+                </p>
+              `
+              : ""
+          }
+
+          ${fundayContentsAr}
+        </div>
+      `
+      : "";
+
+    // QR MESSAGE
+    const qrEligible = !isFunday || finalIncludesTicket === true;
+
+    const nextStepsEn = qrEligible
+      ? `
+        Your event ticket and QR code, if applicable,
+        will be sent in a separate email.
+        Please check your inbox and Spam or Junk folder.
+      `
+      : `
+        Your selected package does not include event admission.
+        No event ticket or QR code is associated with this package.
+      `;
+
+    const nextStepsAr = qrEligible
+      ? `
+        سيتم إرسال تذكرة الفعالية ورمز QR، في حال انطباق ذلك،
+        في رسالة بريد إلكتروني منفصلة. يُرجى متابعة صندوق الوارد
+        ومجلد الرسائل غير المرغوب فيها.
+      `
+      : `
+        الباكدج المختارة لا تشمل دخول الفعالية،
+        ولذلك لا توجد تذكرة أو رمز QR مرتبط بهذا الحجز.
+      `;
 
     const subject =
       "Ticketat - Booking & Payment Confirmed | تأكيد الدفع والحجز";
 
+    // EMAIL TRANSPORT
     const transport = nodemailer.createTransport({
       host: "smtp-relay.brevo.com",
       port: 587,
@@ -87,6 +512,7 @@ module.exports = async (req, res) => {
       },
     });
 
+    // EMAIL HTML
     const html = `
 <!DOCTYPE html>
 <html lang="en">
@@ -99,9 +525,7 @@ module.exports = async (req, res) => {
   <title>Booking Confirmed | Ticketat</title>
 
   <style>
-    * {
-      box-sizing: border-box;
-    }
+    * { box-sizing: border-box; }
 
     body {
       margin: 0;
@@ -123,7 +547,6 @@ module.exports = async (req, res) => {
       border: 0;
       outline: none;
       text-decoration: none;
-      -ms-interpolation-mode: bicubic;
     }
 
     .email-wrapper {
@@ -165,7 +588,6 @@ module.exports = async (req, res) => {
       width: 150px;
       max-width: 150px;
       height: 68px;
-      border: 0;
       margin: 0 auto;
       object-fit: contain;
     }
@@ -311,17 +733,14 @@ module.exports = async (req, res) => {
       .email-title {
         margin-top: 16px !important;
         font-size: 23px !important;
-        line-height: 1.4 !important;
       }
 
       .email-subtitle {
         font-size: 14px !important;
-        line-height: 1.9 !important;
       }
 
       .message-text {
         font-size: 14px !important;
-        line-height: 1.85 !important;
       }
 
       .event-card {
@@ -331,7 +750,6 @@ module.exports = async (req, res) => {
 
       .event-name {
         font-size: 18px !important;
-        line-height: 1.55 !important;
       }
 
       .status-card {
@@ -397,18 +815,15 @@ module.exports = async (req, res) => {
 
   <div class="email-wrapper" style="width:100%;padding:24px 12px;">
 
-    <div
-      class="email-container"
-      style="
-        width:100%;
-        max-width:620px;
-        margin:0 auto;
-        background-color:#ffffff;
-        border:1px solid #e7ebf2;
-        border-radius:14px;
-        overflow:hidden;
-      "
-    >
+    <div class="email-container" style="
+      width:100%;
+      max-width:620px;
+      margin:0 auto;
+      background-color:#ffffff;
+      border:1px solid #e7ebf2;
+      border-radius:14px;
+      overflow:hidden;
+    ">
 
       <!-- BRAND HEADER -->
       <div class="brand-header" style="
@@ -428,8 +843,6 @@ module.exports = async (req, res) => {
           style="margin:0 auto;"
         >
           <tr>
-
-            <!-- TICKETAT LOGO -->
             <td
               class="brand-cell"
               align="center"
@@ -463,68 +876,38 @@ module.exports = async (req, res) => {
             ${
               safePartnerLogo
                 ? `
-                  <td
-                    class="brand-spacer"
-                    width="20"
-                    style="width:20px;min-width:20px;font-size:0;line-height:0;"
-                  >&nbsp;</td>
+                  <td class="brand-spacer" width="20"
+                    style="width:20px;min-width:20px;font-size:0;line-height:0;">
+                    &nbsp;
+                  </td>
 
-                  <td
-                    class="brand-divider"
-                    width="1"
-                    bgcolor="#e4e8ef"
-                    style="
-                      width:1px;
-                      min-width:1px;
-                      height:44px;
-                      background-color:#e4e8ef;
-                      font-size:0;
-                      line-height:0;
-                    "
-                  >&nbsp;</td>
+                  <td class="brand-divider" width="1" bgcolor="#e4e8ef"
+                    style="width:1px;min-width:1px;height:44px;background-color:#e4e8ef;font-size:0;line-height:0;">
+                    &nbsp;
+                  </td>
 
-                  <td
-                    class="brand-spacer"
-                    width="20"
-                    style="width:20px;min-width:20px;font-size:0;line-height:0;"
-                  >&nbsp;</td>
+                  <td class="brand-spacer" width="20"
+                    style="width:20px;min-width:20px;font-size:0;line-height:0;">
+                    &nbsp;
+                  </td>
 
-                  <td
-                    class="brand-cell"
-                    align="center"
-                    valign="middle"
+                  <td class="brand-cell" align="center" valign="middle"
                     bgcolor="#080a0f"
-                    style="
-                      background-color:#080a0f;
-                      border-radius:12px;
-                      padding:12px;
-                      text-align:center;
-                    "
-                  >
+                    style="background-color:#080a0f;border-radius:12px;padding:12px;text-align:center;">
                     <img
                       class="brand-logo"
                       src="${safePartnerLogo}"
                       alt="Event Partner"
                       width="150"
                       height="68"
-                      style="
-                        display:block;
-                        width:150px;
-                        height:68px;
-                        max-width:150px;
-                        border:0;
-                        margin:0 auto;
-                        object-fit:contain;
-                      "
+                      style="display:block;width:150px;height:68px;max-width:150px;border:0;margin:0 auto;object-fit:contain;"
                     />
                   </td>
                 `
                 : ""
             }
-
           </tr>
         </table>
-
       </div>
 
       <!-- MAIN CONTENT -->
@@ -592,16 +975,13 @@ module.exports = async (req, res) => {
             Hello <strong>${safeName}</strong>,
           </p>
 
-          <p class="message-text" style="
-            margin:0;
-            color:#566276;
-            font-size:14px;
-            line-height:1.9;
-          ">
+          <p class="message-text">
             Thank you for choosing Ticketat. We're pleased to confirm
-            that your booking and payment have been completed successfully.
-            We appreciate your trust and look forward to giving you a
-            wonderful event experience.
+            that your booking has been successfully confirmed and your
+            payment has been received.
+
+            Your booking details are provided below. Please review
+            your selected package and event information carefully.
           </p>
 
         </div>
@@ -627,14 +1007,9 @@ module.exports = async (req, res) => {
             Payment Completed Successfully
           </p>
 
-          <p class="message-text" style="
-            margin:0;
-            color:#456b59;
-            font-size:13px;
-            line-height:1.85;
-          ">
+          <p class="message-text" style="color:#456b59;font-size:13px;">
             Your payment has been received and your booking is confirmed.
-            You're all set for your event!
+            You're all set!
           </p>
 
         </div>
@@ -672,6 +1047,10 @@ module.exports = async (req, res) => {
             ${safeEventName}
           </p>
 
+          ${eventTypeSection}
+          ${departmentSection}
+          ${packageSection}
+
           <div style="
             height:1px;
             margin:16px 0;
@@ -686,48 +1065,24 @@ module.exports = async (req, res) => {
             font-size:13px;
             line-height:1.8;
           ">
-            تفاصيل الفعالية
+            تفاصيل الفعالية والحجز
           </p>
 
         </div>
 
         <!-- NEXT STEPS -->
-        <h2 class="section-title" style="
-          margin:26px 0 10px;
-          color:#202938;
-          font-size:18px;
-          line-height:1.5;
-          font-weight:700;
-        ">
+        <h2 class="section-title">
           What's Next?
         </h2>
 
-        <p class="message-text" style="
-          margin:0;
-          color:#566276;
-          font-size:14px;
-          line-height:1.9;
-        ">
-          Your event tickets and QR codes will be sent in a separate
-          email within a few minutes. Please check your inbox.
-          If you don't receive the email, kindly check your Spam or
-          Junk folder as well.
+        <p class="message-text">
+          ${nextStepsEn}
         </p>
 
-        <div class="email-divider" style="
-          height:1px;
-          margin:28px 0;
-          background-color:#e9edf3;
-          font-size:0;
-          line-height:0;
-        ">&nbsp;</div>
+        <div class="email-divider">&nbsp;</div>
 
         <!-- ARABIC CONTENT -->
-        <div class="arabic-section" dir="rtl" style="
-          direction:rtl;
-          text-align:right;
-          font-family:Arial,Tahoma,sans-serif;
-        ">
+        <div class="arabic-section" dir="rtl">
 
           <p style="
             margin:0 0 10px;
@@ -738,15 +1093,12 @@ module.exports = async (req, res) => {
             أهلًا <strong>${safeName}</strong>،
           </p>
 
-          <p class="message-text" style="
-            margin:0;
-            color:#566276;
-            font-size:14px;
-            line-height:2;
-          ">
-            شكرًا لاختيارك Ticketat. يسعدنا تأكيد اكتمال عملية الحجز
-            والدفع بنجاح. نُقدّر ثقتك بنا، ونتمنى لك تجربة مميزة
-            في الفعالية.
+          <p class="message-text">
+            شكرًا لاختيارك Ticketat. يسعدنا تأكيد نجاح حجزك واستلام
+            المبلغ المطلوب بنجاح.
+
+            ستجد أدناه تفاصيل الفعالية والباكدج التي قمت باختيارها.
+            يُرجى مراجعة بيانات الحجز والتأكد من صحتها.
           </p>
 
           <!-- ARABIC CONFIRMATION -->
@@ -777,31 +1129,83 @@ module.exports = async (req, res) => {
               line-height:2;
             ">
               تم استلام المبلغ المطلوب وتأكيد حجزك بنجاح.
-              نتمنى لك وقتًا ممتعًا وتجربة رائعة في الفعالية.
+              نتمنى لك وقتًا ممتعًا وتجربة رائعة.
             </p>
 
           </div>
 
-          <h2 class="section-title" style="
-            margin:26px 0 10px;
-            color:#202938;
-            font-size:18px;
-            line-height:1.7;
-            font-weight:700;
+          <!-- ARABIC EVENT DETAILS -->
+          <div class="event-card" style="
+            margin:24px 0 18px;
+            padding:20px;
+            background-color:#f6f8fc;
+            border:1px solid #e5eaf3;
+            border-radius:10px;
+            overflow-wrap:anywhere;
+            word-wrap:break-word;
           ">
+
+            <p style="
+              margin:0 0 9px;
+              color:#7b8798;
+              font-size:11px;
+              font-weight:700;
+            ">
+              تفاصيل الفعالية
+            </p>
+
+            <p style="
+              margin:0;
+              color:#1e3a67;
+              font-size:18px;
+              font-weight:700;
+              line-height:1.8;
+            ">
+              ${safeEventName}
+            </p>
+
+            ${
+              eventType
+                ? `
+                  <p style="
+                    margin:12px 0 0;
+                    color:#566276;
+                    font-size:13px;
+                    line-height:1.9;
+                  ">
+                    نوع الفعالية:
+                    <strong>${safeEventType}</strong>
+                  </p>
+                `
+                : ""
+            }
+
+            ${
+              isGraduation && safeDepartment
+                ? `
+                  <p style="
+                    margin:10px 0 0;
+                    color:#566276;
+                    font-size:13px;
+                    line-height:1.9;
+                  ">
+                    القسم:
+                    <strong>${safeDepartment}</strong>
+                  </p>
+                `
+                : ""
+            }
+
+            ${packageSectionAr}
+
+          </div>
+
+          <h2 class="section-title">
             الخطوة التالية
           </h2>
 
-          <p class="message-text" style="
-            margin:0;
-            color:#566276;
-            font-size:14px;
-            line-height:2;
-          ">
-            سيتم إرسال التذاكر ورموز QR الخاصة بك في رسالة بريد
-            إلكتروني منفصلة خلال دقائق قليلة. يُرجى متابعة صندوق
-            الوارد، وفي حال عدم وصول الرسالة يُرجى التحقق من مجلد
-            الرسائل غير المرغوب فيها (Spam/Junk).
+          <p class="message-text">
+            ${nextStepsAr}
           </p>
 
         </div>
@@ -881,7 +1285,7 @@ module.exports = async (req, res) => {
           font-size:10px;
           line-height:1.7;
         ">
-          &copy; 2025 Ticketat. All rights reserved.
+          &copy; ${currentYear} Ticketat. All rights reserved.
         </p>
 
       </div>
@@ -894,6 +1298,7 @@ module.exports = async (req, res) => {
 </html>
 `;
 
+    // SEND EMAIL
     await transport.sendMail({
       from: '"Ticketat.eg" <anfahmy92@gmail.com>',
       to: to.trim(),
