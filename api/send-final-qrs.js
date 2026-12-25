@@ -65,6 +65,36 @@ const getEventCategory = (eventType = "") => {
 };
 
 // ======================================================
+// FUNDAY PACKAGE DETAILS
+// ======================================================
+
+const getFundayPackageDetails = (packageName = "") => {
+  const normalizedName = normalizeStatus(packageName);
+
+  const packages = {
+    "full package": {
+      name: "Full Package",
+      admission: "Included",
+      hoodie: "Included",
+    },
+
+    "ticket without hoddie": {
+      name: "Ticket Without Hoddie",
+      admission: "Included",
+      hoodie: "Not Included",
+    },
+
+    "hoodie only": {
+      name: "Hoodie Only",
+      admission: "Not Included",
+      hoodie: "Included",
+    },
+  };
+
+  return packages[normalizedName] || null;
+};
+
+// ======================================================
 // DYNAMIC EMAIL CONTENT
 // ======================================================
 
@@ -128,22 +158,23 @@ const EMAIL_CONTENT = {
     title: "Your Funday Tickets Are Ready!",
 
     intro:
-      "You're all set! Your Funday booking has been successfully confirmed.",
+      "Great news! Your Funday booking has been confirmed, and your tickets are ready.",
 
     description:
-      "Get ready for a day full of fun, excitement, and unforgettable moments. Your tickets are ready below!",
+      "Get ready for an exciting day filled with fun, activities, and unforgettable memories. Your booking details and QR tickets are available below.",
 
-    noticeTitle: "Get Ready for Funday",
+    noticeTitle: "Important Funday Information",
 
     notice:
-      "Each ticket has a unique QR code. Keep your tickets accessible on your phone and present them to the event staff when requested.",
+      "Each admission ticket has its own unique QR code. Please keep your QR codes accessible on your phone and present them to the event staff at the entrance.",
 
     closing:
-      "Bring your energy and get ready for an incredible Funday experience!",
+      "We're excited to have you with us! Get ready for an amazing Funday experience.",
 
-    ticketLabel: "Funday Ticket",
+    ticketLabel: "Funday Admission Ticket",
 
-    qrInstruction: "Show this QR code at the event entrance.",
+    qrInstruction:
+      "Present this QR code at the event entrance to validate your admission.",
 
     subject: "Your Funday Tickets Are Ready",
   },
@@ -173,7 +204,6 @@ const EMAIL_CONTENT = {
     subject: "Your Event Tickets Are Ready",
   },
 
-  // Fallback for any new event type
   event: {
     badge: "BOOKING CONFIRMED",
 
@@ -252,6 +282,8 @@ module.exports = async (req, res) => {
       name,
       eventName,
       eventType = "",
+      packageName = "",
+      packageDesc = "",
       partnerLogo = "",
       bookingId = "",
       qrs,
@@ -324,13 +356,98 @@ module.exports = async (req, res) => {
     const safeEventName = escapeHtml(eventName.trim());
 
     const category = getEventCategory(eventType);
+
+    // Funday package validation
+    let fundayPackage = null;
+
+    if (category === "funday") {
+      fundayPackage = getFundayPackageDetails(packageName);
+
+      if (
+        !fundayPackage ||
+        !["Full Package", "Ticket Without Hoddie"].includes(fundayPackage.name)
+      ) {
+        return res.status(403).json({
+          success: false,
+          message: "This Funday package is not eligible for QR tickets.",
+        });
+      }
+    }
+
     const content = getEmailContent(category);
 
     const safePartnerLogo = isValidImageUrl(partnerLogo)
       ? escapeHtml(partnerLogo.trim())
       : "";
 
+    const safePackageDesc = escapeHtml(
+      typeof packageDesc === "string" ? packageDesc.trim() : "",
+    );
+
     const currentYear = new Date().getFullYear();
+
+    // ==================================================
+    // FUNDAY PACKAGE HTML
+    // ==================================================
+
+    const fundayPackageHtml =
+      category === "funday" && fundayPackage
+        ? `
+          <div class="package-card">
+
+            <div class="package-header">
+              <span class="package-label">
+                SELECTED PACKAGE
+              </span>
+
+              <h3 class="package-name">
+                ${escapeHtml(fundayPackage.name)}
+              </h3>
+            </div>
+
+            ${
+              safePackageDesc
+                ? `
+                  <p class="package-description">
+                    ${safePackageDesc}
+                  </p>
+                `
+                : ""
+            }
+
+            <div class="package-features">
+
+              <div class="package-feature">
+                <span class="feature-label">
+                  Event Admission
+                </span>
+
+                <strong class="feature-value included">
+                  &#10003; Included
+                </strong>
+              </div>
+
+              <div class="package-feature">
+                <span class="feature-label">
+                  Hoodie
+                </span>
+
+                <strong class="feature-value ${
+                  fundayPackage.hoodie === "Included" ? "included" : "excluded"
+                }">
+                  ${
+                    fundayPackage.hoodie === "Included"
+                      ? "&#10003; Included"
+                      : "&#8212; Not Included"
+                  }
+                </strong>
+              </div>
+
+            </div>
+
+          </div>
+        `
+        : "";
 
     // ==================================================
     // LOGOS
@@ -421,6 +538,7 @@ module.exports = async (req, res) => {
     // ==================================================
     // QR TICKETS
     // ==================================================
+
     const ticketsHtml = validQrs
       .map((qr, index) => {
         const qrId = String(qr.id).trim();
@@ -657,6 +775,82 @@ module.exports = async (req, res) => {
       overflow-wrap: anywhere;
     }
 
+    /* FUNDAY PACKAGE */
+
+    .package-card {
+      margin: 22px 0;
+      padding: 22px;
+      background-color: #ffffff;
+      border: 1px solid #e8edf4;
+      border-radius: 12px;
+    }
+
+    .package-header {
+      margin-bottom: 14px;
+    }
+
+    .package-label {
+      display: inline-block;
+      margin-bottom: 8px;
+      color: #7b8495;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+    }
+
+    .package-name {
+      margin: 0;
+      color: #111827;
+      font-size: 19px;
+      line-height: 1.5;
+      font-weight: 700;
+    }
+
+    .package-description {
+      margin: 0 0 18px;
+      color: #596579;
+      font-size: 13px;
+      line-height: 1.8;
+    }
+
+    .package-features {
+      padding-top: 14px;
+      border-top: 1px solid #edf0f5;
+    }
+
+    .package-feature {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 0;
+    }
+
+    .package-feature + .package-feature {
+      border-top: 1px solid #f1f3f7;
+    }
+
+    .feature-label {
+      color: #596579;
+      font-size: 13px;
+    }
+
+    .feature-value {
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .feature-value.included {
+      color: #168b63;
+    }
+
+    .feature-value.excluded {
+      color: #7b8495;
+    }
+
+    /* NOTICE */
+
     .notice {
       margin: 24px 0;
       padding: 18px;
@@ -749,6 +943,14 @@ module.exports = async (req, res) => {
         font-size: 18px !important;
       }
 
+      .package-card {
+        padding: 17px !important;
+      }
+
+      .package-feature {
+        align-items: flex-start;
+      }
+
       .email-footer {
         padding: 22px 14px !important;
       }
@@ -802,6 +1004,9 @@ module.exports = async (req, res) => {
             ${safeEventName}
           </h2>
         </div>
+
+        <!-- FUNDAY PACKAGE DETAILS -->
+        ${fundayPackageHtml}
 
         <!-- IMPORTANT NOTICE -->
         <div class="notice">
@@ -861,7 +1066,7 @@ module.exports = async (req, res) => {
         </p>
 
         <p class="footer-note">
-          &copy; 2025
+          &copy; ${currentYear}
           Ticketat. All rights reserved.
         </p>
 
